@@ -2,10 +2,10 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, ExternalLink } from "lucide-react";
 import { useEffect } from "react";
-import { aniTitle, animeDetails, animeTvmazeId, friendlyError } from "../data/api";
+import { aniTitle, aniTrailer, animeDetails, animeTvmazeId, friendlyError } from "../data/api";
 import { followAnime, unfollow, useStore } from "../data/store";
 import { jpDayTime, MONTHS_SHORT, ptDayTime, SEASON_PT, shortDate } from "../data/dates";
-import { AniScore, Empty, Poster, Spinner, useAsync } from "../ui/components";
+import { AniScore, Empty, Poster, Spinner, TrailerButton, useAsync } from "../ui/components";
 import type { AniMedia } from "../data/types";
 
 const FORMAT_PT: Record<string, string> = { TV: "Série", TV_SHORT: "Série curta", ONA: "Streaming", OVA: "OVA", MOVIE: "Filme", SPECIAL: "Especial" };
@@ -100,6 +100,7 @@ export function AnimePage() {
       )}
 
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap", margin: "18px -12px 0" }}>
+        <TrailerButton query={title} resolve={async () => aniTrailer(m.trailer)} />
         {m.siteUrl && m.id > 0 && <a className="btn ghost" href={m.siteUrl} target="_blank" rel="noopener">AniList <ExternalLink size={14} /></a>}
         {m.idMal && <a className="btn ghost" href={`https://myanimelist.net/anime/${m.idMal}`} target="_blank" rel="noopener">MyAnimeList <ExternalLink size={14} /></a>}
       </div>

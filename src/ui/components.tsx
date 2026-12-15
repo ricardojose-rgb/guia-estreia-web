@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { carouselPos } from "./memory";
 import { openResolved, rtSearch, rtUrl, type Ids } from "../data/links";
-import { Check, ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
-import { largeImage } from "../data/api";
+import { Check, ChevronLeft, ChevronRight, Play, Plus, X } from "lucide-react";
+import { largeImage, type TrailerRef } from "../data/api";
 import { dismissToast, useStore } from "../data/store";
 import type { Scores } from "../data/types";
 import { relativeDay, shortDate } from "../data/dates";
@@ -273,4 +273,50 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);
   return { ...state, reload: () => setN((x) => x + 1) };
+}
+
+
+const embedUrl = (t: TrailerRef) =>
+  t.site === "youtube" ? `https://www.youtube.com/embed/${t.id}?autoplay=1&rel=0&playsinline=1`
+  : t.site === "vimeo" ? `https://player.vimeo.com/video/${t.id}?autoplay=1`
+  : `https://www.dailymotion.com/embed/video/${t.id}?autoplay=1`;
+const watchUrl = (t: TrailerRef) =>
+  t.site === "youtube" ? `https://www.youtube.com/watch?v=${t.id}` : t.site === "vimeo" ? `https://vimeo.com/${t.id}` : `https://www.dailymotion.com/video/${t.id}`;
+const SITE_NAME = { youtube: "YouTube", vimeo: "Vimeo", dailymotion: "Dailymotion" } as const;
+
+/** Botão que abre o trailer numa janela da própria página. Sem trailer encontrado, abre a pesquisa no YouTube. */
+export function TrailerButton({ resolve, query }: { resolve: () => Promise<TrailerRef | null>; query: string }) {
+  const [busy, setBusy] = useState(false);
+  const [t, setT] = useState<TrailerRef | null>(null);
+  const open = async () => {
+    setBusy(true);
+    const r = await resolve().catch(() => null);
+    setBusy(false);
+    if (r) setT(r);
+    else window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(query + " official trailer")}`, "_blank", "noopener");
+  };
+  useEffect(() => {
+    if (!t) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setT(null); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [t]);
+  return (
+    <>
+      <button className="btn ghost" disabled={busy} onClick={open}><Play size={14} fill="currentColor" />{busy ? "A procurar…" : "Trailer"}</button>
+      {t && (
+        <div className="trailer-back" onClick={() => setT(null)} role="dialog" aria-label="Trailer">
+          <div className="trailer-box" onClick={(e) => e.stopPropagation()}>
+            <div className="trailer-frame">
+              <iframe src={embedUrl(t)} title="Trailer" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+            </div>
+            <div className="trailer-actions">
+              <a className="btn tonal" href={watchUrl(t)} target="_blank" rel="noopener">Abrir no {SITE_NAME[t.site]}</a>
+              <button className="btn ghost" onClick={() => setT(null)}>Fechar</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }

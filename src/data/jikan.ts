@@ -29,6 +29,7 @@ export interface JAnime {
   broadcast?: { day?: string | null; time?: string | null; timezone?: string | null };
   synopsis?: string | null; season?: string | null; year?: number | null; duration?: string | null;
   studios?: { name: string }[]; streaming?: { name: string; url: string }[]; rating?: string | null;
+  trailer?: { youtube_id?: string | null } | null;
 }
 
 const FORMAT: Record<string, string> = { TV: "TV", "TV Special": "SPECIAL", ONA: "ONA", OVA: "OVA", Movie: "MOVIE", Special: "SPECIAL" };
@@ -85,6 +86,7 @@ function detailsFromJikan(a: JAnime): AniDetails {
     studios: { nodes: (a.studios ?? []).map((s) => ({ name: s.name })) },
     externalLinks: (a.streaming ?? []).map((s) => ({ site: s.name, url: s.url, type: "STREAMING" })),
     idMal: a.mal_id,
+    trailer: a.trailer?.youtube_id ? { id: a.trailer.youtube_id, site: "youtube" } : null,
   };
 }
 
@@ -113,4 +115,10 @@ export async function jikanSearch(q: string): Promise<AniMedia[]> {
 export async function jikanDetails(malId: number): Promise<AniDetails> {
   const r = await jikan<{ data: JAnime }>(`/anime/${malId}/full`);
   return detailsFromJikan(r.data);
+}
+
+/** Animes míticos: os mais bem cotados ("rated") ou os favoritos do MyAnimeList. */
+export async function jikanClassics(rated: boolean): Promise<AniMedia[]> {
+  const r = await jikan<{ data: JAnime[] }>(`/top/anime?sfw=true&limit=25${rated ? "" : "&filter=favorite"}`);
+  return uniq(r.data.map(fromJikan));
 }

@@ -3,10 +3,10 @@ import { openResolved, rtSearch, rtUrl } from "../data/links";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Bookmark, BookmarkCheck, Check, ExternalLink } from "lucide-react";
 import type { MovieDetails, MovieEntry, Scores } from "../data/types";
-import { friendlyError, movieDetails, scoresForMovie, tmdbPoster } from "../data/api";
-import { addMovie, removeMovie, setMovieWatched, toMovieEntry, useStore } from "../data/store";
+import { friendlyError, movieDetails, scoresForMovie, tmdbPoster, tmdbTrailer } from "../data/api";
+import { addMovie, getState, removeMovie, setMovieWatched, toMovieEntry, useStore } from "../data/store";
 import { addDays, shortDate, usToday } from "../data/dates";
-import { DayHeader, Empty, Poster, ScoreChips, Segmented, Spinner, useAsync } from "../ui/components";
+import { DayHeader, Empty, Poster, ScoreChips, Segmented, Spinner, TrailerButton, useAsync } from "../ui/components";
 
 /** Estado de um filme em relação à casa: já disponível, data prevista, ou só no cinema. */
 export function homeStatus(d: MovieDetails | undefined, today: string, year: number): { text: string; ready: boolean } {
@@ -199,6 +199,7 @@ export function MoviePage() {
       )}
 
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap", margin: "18px -12px 0" }}>
+        <TrailerButton query={m.title} resolve={() => tmdbTrailer(getState().prefs.tmdbToken, "movie", m.id, m.imdbId)} />
         <a className="btn ghost" href={rtSearch(m.originalTitle || m.title)} target="_blank" rel="noopener"
           onClick={(e) => openResolved(e, () => rtUrl({ imdb: m.imdbId, tmdbMovie: m.id }, m.originalTitle || m.title))}>Rotten Tomatoes <ExternalLink size={14} /></a>
         <a className="btn ghost" href={`https://www.themoviedb.org/movie/${m.id}/watch?locale=PT`} target="_blank" rel="noopener">Onde ver em Portugal <ExternalLink size={14} /></a>

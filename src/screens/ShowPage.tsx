@@ -3,10 +3,10 @@ import { openResolved, rtSearch, rtUrl, watchUrl } from "../data/links";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Check, ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
 import type { Episode, Scores, TmShow } from "../data/types";
-import { channelOf, friendlyError, scoresForShow, TvMaze } from "../data/api";
+import { animeDetails, aniTrailer, channelOf, friendlyError, scoresForShow, tmdbTrailer, TvMaze } from "../data/api";
 import { catchUp, follow, getState, markWatched, setWatched, toEpisodes, unfollow, useStore } from "../data/store";
 import { episodeCode, episodeTitle, ptAirTime, relativeDay, shortDate, statusPt, stripHtml, usToday } from "../data/dates";
-import { Empty, Poster, ScoreChips, Spinner } from "../ui/components";
+import { Empty, Poster, ScoreChips, Spinner, TrailerButton } from "../ui/components";
 
 export default function ShowPage() {
   const id = Number(useParams().id);
@@ -86,6 +86,10 @@ export default function ShowPage() {
 
       {summary && <p style={{ maxWidth: "72ch", fontSize: 15, lineHeight: 1.6 }}>{summary}</p>}
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap", margin: "0 -12px" }}>
+        <TrailerButton query={show.name} resolve={async () => {
+          if (aniId) { const d = await animeDetails(aniId).catch(() => null); const a = aniTrailer(d?.trailer); if (a) return a; }
+          return tmdbTrailer(getState().prefs.tmdbToken, "tv", null, show.externals?.imdb);
+        }} />
         <a className="btn ghost" href={rtSearch(show.name)} target="_blank" rel="noopener"
           onClick={(e) => openResolved(e, () => rtUrl({ imdb: show.externals?.imdb, tvmaze: id }, show.name))}>Rotten Tomatoes <ExternalLink size={14} /></a>
         <a className="btn ghost" href={`https://www.google.com/search?q=${encodeURIComponent(show.name + " site:justwatch.com/pt")}`} target="_blank" rel="noopener"

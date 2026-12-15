@@ -4,7 +4,7 @@ import { MovieButtons } from "./Movies";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type { AniMedia, AnimeEpisode, HomeMovie, Premiere, TmdbMovie } from "../data/types";
 import {
-  aniTitle, animeSchedule, animeSeason, animeUpcoming, searchAnime, anticipatedHome, friendlyError, homeReleases, scoresForMovie, premieres, searchMovies, tmdbPoster,
+  aniTitle, animeClassics, animeSchedule, animeSeason, animeUpcoming, isSequel, searchAnime, anticipatedHome, friendlyError, homeReleases, scoresForMovie, premieres, searchMovies, tmdbPoster,
 } from "../data/api";
 import { followAnime, followById, setWatched, markWatched, toMovieEntry, useStore } from "../data/store";
 import { agendaEpisodes, type AgendaEpisode } from "../data/selectors";
@@ -41,6 +41,7 @@ export function SeriesAgenda({ kind = "series" }: { kind?: "series" | "anime" })
   // Vários episódios da mesma série no mesmo dia ficam num só cartão
   const groups = groupBy(groupEpisodes(upcoming, (e) => `${e.showId}-${dayOf(e)}`).sort((a, b) => dayOf(a[0]).localeCompare(dayOf(b[0]))), (g) => dayOf(g[0]));
   const word = anime ? "animes" : "séries";
+  const [tab, setTab] = useSessionState<"soon" | "behind">(`tab:agenda:${kind}`, "soon");
 
   return (
     <>
@@ -49,16 +50,16 @@ export function SeriesAgenda({ kind = "series" }: { kind?: "series" | "anime" })
         <Empty title={`Ainda não segues ${word}`} body={`Procura em Descobrir e carrega em ＋. Os próximos episódios aparecem aqui.`}
           action={<Link className="btn filled" to="/descobrir">Descobrir</Link>} />
       )}
-      {behind.length > 0 && (
-        <>
-          <h2 className="h2">Por ver · últimos 7 dias</h2>
-          <div className="rows cards">{groupEpisodes(behind, (e) => `${e.showId}`).map((g) => <EpisodeRow key={`b${g[0].id}`} eps={g} hide={hide} today={ref} />)}</div>
-        </>
+      {Object.keys(shows).length > 0 && (
+        <Chips value={tab} onChange={setTab} options={[{ value: "soon", label: `A chegar (${upcoming.length})` }, { value: "behind", label: `Já saíram (${behind.length})` }]} />
       )}
-      {Object.keys(shows).length > 0 && !upcoming.length && !behind.length && (
+      {tab === "behind" && Object.keys(shows).length > 0 && (behind.length > 0
+        ? <div className="rows cards" style={{ marginTop: 12 }}>{groupEpisodes(behind, (e) => `${e.showId}`).map((g) => <EpisodeRow key={`b${g[0].id}`} eps={g} hide={hide} today={ref} />)}</div>
+        : <Empty title="Estás em dia" body="Não tens episódios por ver dos últimos 7 dias." />)}
+      {tab === "soon" && Object.keys(shows).length > 0 && !upcoming.length && (
         <Empty title="Nada marcado" body={`Não há episódios novos das tuas ${word} nos próximos dois meses.`} />
       )}
-      {groups.map(([date, items]) => (
+      {tab === "soon" && groups.map(([date, items]) => (
         <Fragment key={date}>
           <DayHeader date={date} today={ref} />
           <div className="rows cards">{items.map((g) => <EpisodeRow key={`e${g[0].id}`} eps={g} hide={hide} today={ref} />)}</div>
@@ -163,6 +164,8 @@ export function AnimeDiscover() {
   const results = useAsync(() => (term.length >= 2 ? searchAnime(term) : Promise.resolve(null)), [term]);
   const season = useAsync(() => animeSeason(), []);
   const upcoming = useAsync(() => animeUpcoming(), []);
+  const rated = useAsync(() => animeClassics(true).catch(() => [] as AniMedia[]), []);
+  const loved = useAsync(() => animeClassics(false).catch(() => [] as AniMedia[]), []);
   const links = useStore((s) => s.animeLinks);
   const shows = useStore((s) => s.shows);
   const pending = useStore((s) => s.pending);
@@ -174,6 +177,20 @@ export function AnimeDiscover() {
     ? all.filter((m) => m.nextAiringEpisode).sort((a, b) => a.nextAiringEpisode!.airingAt - b.nextAiringEpisode!.airingAt)
     : sort === "pop" ? [...all].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
     : all.filter((m) => m.averageScore != null).sort((a, b) => (b.averageScore ?? 0) - (a.averageScore ?? 0));
+
+  const ups = upcoming.data ?? [];
+  const newOnes = ups.filter((m) => !isSequel(m));
+  const seqs = ups.filter((m) => isSequel(m));
+  const upItem = (list: AniMedia[]) => list.map((m, i) => ({
+    key: `u${m.id}`, title: aniTitle(m), image: m.coverImage?.extraLarge ?? m.coverImage?.large, large: m.coverImage?.extraLarge,
+    line1: dateLabel(m) ?? "Data por anunciar", line2: m.format === "MOVIE" ? "Filme" : m.format === "ONA" ? "Streaming" : "Série",
+    rank: i + 1, onClick: () => nav(`/anime/${m.id}`),
+  }));
+  const clItem = (list: AniMedia[] | undefined, prefix: string) => (list ?? []).map((m, i) => ({
+    key: `${prefix}${m.id}`, title: aniTitle(m), image: m.coverImage?.extraLarge ?? m.coverImage?.large, large: m.coverImage?.extraLarge,
+    line1: [m.startDate?.year, m.averageScore != null ? `★ ${(m.averageScore / 10).toFixed(1).replace(".", ",")}` : null].filter(Boolean).join(" · "),
+    line2: m.format === "MOVIE" ? "Filme" : "Série", rank: i + 1, onClick: () => nav(`/anime/${m.id}`),
+  }));
 
   const row = (m: AniMedia) => {
     const followed = !!(links[m.id] && shows[links[m.id]]);
@@ -219,12 +236,13 @@ export function AnimeDiscover() {
         </>
       )}
       {q.trim().length < 2 && <>
-      <p className="eyebrow" style={{ marginTop: 14 }}>Temporada de {SEASON_PT[sn]} {year} · datas do Japão · dados {(season.data?.[0]?.id ?? 1) <= -10_000_000 ? "Kitsu" : (season.data?.[0]?.id ?? 1) < 0 ? "MyAnimeList" : "AniList"}</p>
-      <Carousel title="Mais aguardados" items={(upcoming.data ?? []).map((m, i) => ({
-        key: `u${m.id}`, title: aniTitle(m), image: m.coverImage?.extraLarge ?? m.coverImage?.large, large: m.coverImage?.extraLarge,
-        line1: dateLabel(m) ?? "Data por anunciar", line2: m.format === "MOVIE" ? "Filme" : m.format === "ONA" ? "Streaming" : "Série",
-        rank: i + 1, onClick: () => nav(`/anime/${m.id}`),
-      }))} />
+      <Carousel title="Animes novos mais aguardados" items={upItem(newOnes)} />
+      <Carousel title="Temporadas mais aguardadas" items={upItem(seqs)} />
+      <h2 className="h2" style={{ marginTop: 34 }}>Para rever · animes e filmes de sempre</h2>
+      <p className="small muted" style={{ marginTop: -6 }}>Sem continuações, para não repetir a mesma obra.</p>
+      <Carousel title="Animes míticos · mais bem cotados" items={clItem(rated.data, "cr")} />
+      <Carousel title="Animes míticos · mais amados" items={clItem(loved.data, "cl")} />
+      <p className="eyebrow" style={{ marginTop: 34 }}>Temporada de {SEASON_PT[sn]} {year} · datas do Japão · dados {(season.data?.[0]?.id ?? 1) <= -10_000_000 ? "Kitsu" : (season.data?.[0]?.id ?? 1) < 0 ? "MyAnimeList" : "AniList"}</p>
       <h2 className="h2">Esta temporada</h2>
       <Chips value={sort} onChange={setSort} options={[{ value: "airing", label: "No ar" }, { value: "pop", label: "Populares" }, { value: "top", label: "Mais bem avaliados" }]} />
       {season.loading && <Spinner />}
@@ -255,6 +273,7 @@ export function MoviesList({ withAnticipated = false }: { withAnticipated?: bool
   const movies = useAsync(() => (token ? homeReleases(token) : Promise.resolve([] as HomeMovie[])), [token]);
   const ant = useAsync(() => (token && withAnticipated ? anticipatedHome(token) : Promise.resolve([] as HomeMovie[])), [token, withAnticipated]);
   const [q, setQ] = useSessionState("q:movies", "");
+  const [tab, setTab] = useSessionState<"soon" | "out">("tab:movies", "soon");
   const term = useDebounced(q.trim(), 400);
   const results = useAsync(() => (term.length >= 2 ? searchMovies(token, term) : Promise.resolve(null)), [term]);
   const today = usToday();
@@ -310,19 +329,18 @@ export function MoviesList({ withAnticipated = false }: { withAnticipated?: bool
       {withAnticipated && <ClassicsSection kind="movie" />}
       {movies.loading && <div className="small muted" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14 }}><span className="spinner" />A procurar as datas de digital e Blu-ray…</div>}
       {movies.error != null && <Empty title="Não foi possível carregar" body={friendlyError(movies.error)} action={<button className="btn tonal" onClick={movies.reload}>Tentar outra vez</button>} />}
-      {coming.length > 0 && <h2 className="h2">Chegam em breve</h2>}
-      {groups.map(([date, items]) => (
+      {!movies.loading && all.length > 0 && (
+        <Chips value={tab} onChange={setTab} options={[{ value: "soon", label: `Chegam em breve (${coming.length})` }, { value: "out", label: `Já disponíveis (${out.length})` }]} />
+      )}
+      {tab === "soon" && groups.map(([date, items]) => (
         <Fragment key={date}>
           <DayHeader date={date} today={today} />
           <div className="rows cards">{items.map((m) => <MovieRow key={m.id} m={m} omdb={omdb} mdb={mdb} year={year} />)}</div>
         </Fragment>
       ))}
-      {out.length > 0 && (
-        <>
-          <h2 className="h2">Já disponíveis · últimos 30 dias</h2>
-          <div className="rows cards">{out.map((m) => <MovieRow key={m.id} m={m} omdb={omdb} mdb={mdb} year={year} showDate />)}</div>
-        </>
-      )}
+      {tab === "soon" && !movies.loading && all.length > 0 && !coming.length && <Empty title="Nada a chegar em breve" body="Não há filmes com data de chegada a casa nos próximos dias." />}
+      {tab === "out" && out.length > 0 && <div className="rows cards" style={{ marginTop: 12 }}>{out.map((m) => <MovieRow key={m.id} m={m} omdb={omdb} mdb={mdb} year={year} showDate />)}</div>}
+      {tab === "out" && !movies.loading && all.length > 0 && !out.length && <Empty title="Nada disponível ainda" body="Não há filmes que tenham chegado a casa nos últimos 30 dias." />}
       {movies.data && !all.length && <Empty title="Sem filmes" body="Não encontrei filmes a sair em digital ou Blu-ray nas próximas semanas." />}
       </>}
       {movies.data && <p className="small muted" style={{ marginTop: 28 }}>Datas dos EUA; em Portugal o digital costuma chegar na mesma altura ou pouco depois. Dados de filmes: TMDB. Este produto usa a API do TMDB mas não é endossado nem certificado pelo TMDB.</p>}

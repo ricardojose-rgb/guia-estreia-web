@@ -126,6 +126,7 @@ export interface AniMedia {
   popularity?: number;
   isAdult?: boolean;
   startDate?: { year?: number | null; month?: number | null; day?: number | null } | null;
+  relations?: { edges: { relationType: string }[] } | null;
 }
 /** Detalhes de um anime para a página do anime. */
 export interface AniDetails extends AniMedia {
@@ -137,6 +138,7 @@ export interface AniDetails extends AniMedia {
   studios?: { nodes: { name: string }[] } | null;
   externalLinks?: { site: string; url: string; type?: string | null }[] | null;
   idMal?: number | null;
+  trailer?: { id?: string | null; site?: string | null } | null;
 }
 export interface AnimeEpisode { episode: number; airingAt: number; media: AniMedia }
 
@@ -158,6 +160,7 @@ export interface TmdbMovie {
   poster_path?: string | null;
   overview?: string;
   popularity?: number;
+  original_language?: string;
 }
 export interface Anticipated {
   tmdbId: number;

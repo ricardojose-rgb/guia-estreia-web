@@ -22,7 +22,7 @@ interface KAnime {
     coverImage?: { large?: string; original?: string } | null;
     averageRating?: string | null; episodeCount?: number | null; episodeLength?: number | null;
     subtype?: string | null; status?: string | null; startDate?: string | null; synopsis?: string | null;
-    userCount?: number | null; nsfw?: boolean; slug?: string;
+    userCount?: number | null; nsfw?: boolean; slug?: string; youtubeVideoId?: string | null;
   };
 }
 
@@ -73,6 +73,10 @@ export async function kitsuUpcoming(): Promise<AniMedia[]> {
   return list(await kitsu<{ data: KAnime[] }>(`/anime?filter[status]=upcoming&sort=-userCount&page[limit]=20`));
 }
 
+export async function kitsuClassics(rated: boolean): Promise<AniMedia[]> {
+  return list(await kitsu<{ data: KAnime[] }>(`/anime?sort=${rated ? "-averageRating" : "-favoritesCount"}&filter[status]=finished&page[limit]=20`));
+}
+
 export async function kitsuSearch(q: string): Promise<AniMedia[]> {
   return list(await kitsu<{ data: KAnime[] }>(`/anime?filter[text]=${encodeURIComponent(q)}&page[limit]=20`));
 }
@@ -82,5 +86,6 @@ export async function kitsuDetails(kitsuId: number): Promise<AniDetails> {
   const m = fromKitsu(r.data);
   const a = r.data.attributes;
   return { ...m, bannerImage: a.coverImage?.large ?? null, description: a.synopsis ?? null, season: null, seasonYear: m.startDate?.year ?? null,
-    duration: a.episodeLength ?? null, studios: { nodes: [] }, externalLinks: [], idMal: null };
+    duration: a.episodeLength ?? null, studios: { nodes: [] }, externalLinks: [], idMal: null,
+    trailer: a.youtubeVideoId ? { id: a.youtubeVideoId, site: "youtube" } : null };
 }

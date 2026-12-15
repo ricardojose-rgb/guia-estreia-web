@@ -1,6 +1,6 @@
 import { get as idbGet, set as idbSet } from "idb-keyval";
-import { jikanDetails, jikanSearch, jikanSeason, jikanUpcoming } from "./jikan";
-import { KITSU_OFFSET, kitsuDetails, kitsuSearch, kitsuSeason, kitsuUpcoming } from "./kitsu";
+import { jikanClassics, jikanDetails, jikanSearch, jikanSeason, jikanUpcoming } from "./jikan";
+import { KITSU_OFFSET, kitsuClassics, kitsuDetails, kitsuSearch, kitsuSeason, kitsuUpcoming } from "./kitsu";
 import type { AniDetails, AniMedia, AnimeEpisode, Anticipated, HomeMovie, MovieDetails, Premiere, ScoreItem, Scores, TmdbMovie, TmEpisode, TmShow } from "./types";
 import { addDays, seasonOf, usToday } from "./dates";
 
@@ -189,10 +189,33 @@ export function animeUpcoming(): Promise<AniMedia[]> {
 
 function aniUpcoming(): Promise<AniMedia[]> {
   return cached("anime:upcoming", 12 * 3600_000, async () => {
-    const q = `query { Page(page: 1, perPage: 25) {
-      media(status: NOT_YET_RELEASED, type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ${ANI_FIELDS} startDate { year month day } } } }`;
+    const q = `query { Page(page: 1, perPage: 50) {
+      media(status: NOT_YET_RELEASED, type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ${ANI_FIELDS} startDate { year month day } relations { edges { relationType } } } } }`;
     const r = await ani<{ Page: { media: AniMedia[] } }>(q);
     return r.Page.media.filter((m) => ANIME_FORMATS.has(m.format ?? "") || m.format === "MOVIE");
+  });
+}
+
+const SEQUEL_RE = /(\b\d+(st|nd|rd|th)\s+season\b|\bseason\s*\d+|\bpart\s*\d+|\bfinal\s+season\b|\bcour\s*\d+|\s(II|III|IV|V|VI)$)/i;
+
+/** Nova temporada de um anime que já existe: tem prequela, ou o nome diz "2nd Season", "Part 2"… */
+export function isSequel(m: AniMedia): boolean {
+  return !!m.relations?.edges?.some((e) => e.relationType === "PREQUEL") || SEQUEL_RE.test(aniTitle(m)) || SEQUEL_RE.test(m.title.romaji ?? "");
+}
+
+/** Animes e filmes de anime míticos: "rated" = mais bem cotados, senão os mais amados. Sem sequelas. */
+export function animeClassics(rated: boolean): Promise<AniMedia[]> {
+  return cached(`anime:classics:${rated ? "r" : "l"}`, 7 * 86400_000, async () => {
+    const aniList = async () => {
+      const q = `query ($sort: [MediaSort], $pop: Int) { Page(page: 1, perPage: 50) {
+        media(type: ANIME, sort: $sort, isAdult: false, popularity_greater: $pop, status_not: NOT_YET_RELEASED, format_in: [TV, MOVIE, ONA]) {
+          ${ANI_FIELDS} startDate { year month day } relations { edges { relationType } } } } }`;
+      const r = await ani<{ Page: { media: AniMedia[] } }>(q, { sort: [rated ? "SCORE_DESC" : "FAVOURITES_DESC"], pop: rated ? 80000 : 50000 });
+      return r.Page.media;
+    };
+    const list = await aniOr([aniList, () => jikanClassics(rated), () => kitsuClassics(rated)]);
+    const seen = new Set<number>();
+    return list.filter((m) => (ANIME_FORMATS.has(m.format ?? "") || m.format === "MOVIE") && !isSequel(m) && m.status !== "NOT_YET_RELEASED" && !seen.has(m.id) && (seen.add(m.id), true)).slice(0, 25);
   });
 }
 
@@ -215,7 +238,7 @@ export function animeDetails(id: number): Promise<AniDetails> {
   if (id < 0) return cached(`anime:mal:${-id}`, 12 * 3600_000, () => jikanDetails(-id));
   return cached(`anime:${id}`, 12 * 3600_000, async () => {
     const query = `query ($id: Int) { Media(id: $id, type: ANIME) { ${ANI_FIELDS} idMal bannerImage description(asHtml: false) season seasonYear duration
-      startDate { year month day } nextAiringEpisode { episode airingAt } studios(isMain: true) { nodes { name } } externalLinks { site url type } } }`;
+      trailer { id site } startDate { year month day } nextAiringEpisode { episode airingAt } studios(isMain: true) { nodes { name } } externalLinks { site url type } } }`;
     const r = await ani<{ Media: AniDetails }>(query, { id });
     return r.Media;
   });
@@ -302,12 +325,12 @@ export function anticipatedSeries(token: string): Promise<Anticipated[]> {
     const today = usToday();
     const until = addDays(today, 120);
     const base = "discover/tv?language=en-US&sort_by=popularity.desc&include_adult=false&with_type=2|4&without_genres=10763|10764|10767";
-    type Tv = { id: number; name: string; original_name?: string; poster_path?: string | null; first_air_date?: string };
+    type Tv = { id: number; name: string; original_name?: string; original_language?: string; poster_path?: string | null; first_air_date?: string };
     const [n, r] = await Promise.all([
       tmdb<{ results: Tv[] }>(token, `${base}&first_air_date.gte=${today}&first_air_date.lte=${until}`),
       tmdb<{ results: Tv[] }>(token, `${base}&air_date.gte=${today}&air_date.lte=${until}&first_air_date.lte=${addDays(today, -60)}`),
     ]);
-    const newOnes = n.results.slice(0, 20), back = r.results.slice(0, 20);
+    const newOnes = n.results.filter(notIndian).slice(0, 20), back = r.results.filter(notIndian).slice(0, 20);
     const all = [...newOnes.map((t) => [t, true] as const), ...back.map((t) => [t, false] as const)];
     const details = await Promise.all(all.map(([t]) =>
       tmdb<{ next_episode_to_air?: { air_date?: string; season_number?: number } | null; networks?: { name?: string }[] }>(token, `tv/${t.id}?language=en-US`).catch(() => null)));
@@ -340,10 +363,10 @@ export function classics(token: string, kind: "tv" | "movie", mode: "rated" | "l
     const q = kind === "tv"
       ? `discover/tv?language=en-US&include_adult=false&sort_by=${sort}&vote_count.gte=${mode === "rated" ? 1500 : 500}&without_genres=16|10763|10764|10767&first_air_date.lte=${before}`
       : `discover/movie?language=en-US&include_adult=false&sort_by=${sort}&vote_count.gte=${mode === "rated" ? 5000 : 1000}&primary_release_date.lte=${before}`;
-    type R = { id: number; name?: string; title?: string; original_name?: string; original_title?: string; poster_path?: string | null; first_air_date?: string; release_date?: string; vote_average?: number };
+    type R = { id: number; name?: string; title?: string; original_name?: string; original_title?: string; poster_path?: string | null; first_air_date?: string; release_date?: string; vote_average?: number; original_language?: string };
     const pages = await Promise.all([1, 2].map((p) => tmdb<{ results: R[] }>(token, `${q}&page=${p}`).catch(() => ({ results: [] as R[] }))));
     const seen = new Set<number>();
-    return pages.flatMap((p) => p.results).filter((r) => !seen.has(r.id) && (seen.add(r.id), true)).map((r) => ({
+    return pages.flatMap((p) => p.results).filter((r) => !seen.has(r.id) && (seen.add(r.id), true) && notIndian(r)).map((r) => ({
       id: r.id, title: r.name ?? r.title ?? "", originalTitle: r.original_name ?? r.original_title ?? r.name ?? r.title ?? "",
       poster: r.poster_path ?? null, year: (r.first_air_date ?? r.release_date ?? "").slice(0, 4) || null, vote: r.vote_average ?? 0,
     }));
@@ -356,6 +379,34 @@ export async function tvmazeIdFor(token: string, a: Anticipated): Promise<number
   if (found) return found.id;
   const hits = await TvMaze.search(a.originalTitle).catch(() => []);
   return hits.find((h) => h.score > 0.6)?.show.id ?? null;
+}
+
+// ---------------- Trailers ----------------
+export interface TrailerRef { site: "youtube" | "vimeo" | "dailymotion"; id: string }
+
+/** Trailer de uma série ou filme no TMDB: YouTube primeiro, depois Vimeo. */
+export async function tmdbTrailer(token: string, kind: "tv" | "movie", tmdbId: number | null | undefined, imdb?: string | null): Promise<TrailerRef | null> {
+  if (!token) return null;
+  let id = tmdbId ?? null;
+  if (id == null && imdb) {
+    const f = await tmdb<{ tv_results?: { id: number }[]; movie_results?: { id: number }[] }>(token, `find/${imdb}?external_source=imdb_id`).catch(() => null);
+    id = (kind === "tv" ? f?.tv_results?.[0]?.id : f?.movie_results?.[0]?.id) ?? null;
+  }
+  if (id == null) return null;
+  type V = { key: string; site: string; type: string; official?: boolean; iso_639_1?: string };
+  const r = await tmdb<{ results: V[] }>(token, `${kind}/${id}/videos?language=en-US&include_video_language=en,null`).catch(() => null);
+  const vids = (r?.results ?? []).filter((v) => v.type === "Trailer" || v.type === "Teaser");
+  const rank = (v: V) => (v.type === "Trailer" ? 0 : 2) + (v.official ? 0 : 1);
+  const pick = (site: string) => vids.filter((v) => v.site === site).sort((a, b) => rank(a) - rank(b))[0];
+  const y = pick("YouTube"), vi = pick("Vimeo");
+  return y ? { site: "youtube", id: y.key } : vi ? { site: "vimeo", id: vi.key } : null;
+}
+
+/** Trailer que vem dos detalhes de um anime (AniList, MyAnimeList ou Kitsu). */
+export function aniTrailer(t?: { id?: string | null; site?: string | null } | null): TrailerRef | null {
+  if (!t?.id) return null;
+  const site = (t.site ?? "").toLowerCase();
+  return site === "youtube" ? { site: "youtube", id: t.id } : site === "dailymotion" ? { site: "dailymotion", id: t.id } : null;
 }
 
 // ---------------- OMDb ----------------
@@ -555,17 +606,32 @@ async function homeDetails(token: string, m: TmdbMovie): Promise<HomeMovie | nul
   }).catch(() => null);
 }
 
+/** Línguas da Índia: filmes e séries nestas línguas ficam fora das listas (a pesquisa continua a achar tudo). */
+const INDIAN = new Set(["hi", "ta", "te", "ml", "kn", "bn", "mr", "pa", "gu", "ur", "or", "as", "bho", "sa", "ne"]);
+const notIndian = (m: { original_language?: string }) => !INDIAN.has(m.original_language ?? "");
+
+/** Vários filmes do TMDB que chegam a casa (digital/Blu-ray) nos EUA entre duas datas, em várias páginas. */
+async function discoverHome(token: string, from: string, to: string, pages: number, sort = "popularity.desc"): Promise<TmdbMovie[]> {
+  const rs = await Promise.all(Array.from({ length: pages }, (_, i) => i + 1).map((p) =>
+    tmdb<{ results: TmdbMovie[] }>(token,
+      `discover/movie?language=en-US&region=US&with_release_type=4|5&release_date.gte=${from}&release_date.lte=${to}&sort_by=${sort}&include_adult=false&page=${p}`)
+      .catch((e) => { if (p === 1) throw e; return { results: [] as TmdbMovie[] }; })));
+  return rs.flatMap((r) => r.results).filter(notIndian);
+}
+
 /** Filmes que chegam (ou chegaram há pouco) a casa nos EUA: digital/streaming ou Blu-ray. */
 export function homeReleases(token: string): Promise<HomeMovie[]> {
   const today = usToday();
-  return cached(`home:list:${today}`, 6 * 3600_000, async () => {
+  return cached(`home:list2:${today}`, 6 * 3600_000, async () => {
     const from = addDays(today, -30), to = addDays(today, 90);
-    const pages = await Promise.all([1, 2, 3].map((p) =>
-      tmdb<{ results: TmdbMovie[] }>(token,
-        `discover/movie?language=en-US&region=US&with_release_type=4|5&release_date.gte=${from}&release_date.lte=${to}&sort_by=popularity.desc&include_adult=false&page=${p}`)
-        .catch((e) => { if (p === 1) throw e; return { results: [] }; })));
+    const [past, soon, later] = await Promise.all([
+      discoverHome(token, from, addDays(today, -1), 6),
+      discoverHome(token, today, addDays(today, 30), 4),
+      discoverHome(token, addDays(today, 31), to, 2),
+    ]);
     const seen = new Set<number>();
-    const base = pages.flatMap((p) => p.results).filter((m) => !seen.has(m.id) && seen.add(m.id)).slice(0, 50);
+    const uniq = (l: TmdbMovie[], n: number) => l.filter((m) => !seen.has(m.id) && seen.add(m.id)).slice(0, n);
+    const base = [...uniq(past, 120), ...uniq(soon, 80), ...uniq(later, 40)];
     const out: HomeMovie[] = [];
     for (let i = 0; i < base.length; i += 10) {
       const batch = await Promise.all(base.slice(i, i + 10).map((m) => homeDetails(token, m)));
@@ -578,11 +644,11 @@ export function homeReleases(token: string): Promise<HomeMovie[]> {
 /** Filmes mais aguardados em casa nos próximos 6 meses. */
 export function anticipatedHome(token: string): Promise<HomeMovie[]> {
   const today = usToday();
-  return cached(`home:anticipated:${today}`, 12 * 3600_000, async () => {
-    const r = await tmdb<{ results: TmdbMovie[] }>(token,
-      `discover/movie?language=en-US&region=US&with_release_type=4|5&release_date.gte=${addDays(today, 1)}&release_date.lte=${addDays(today, 180)}&sort_by=popularity.desc&include_adult=false`);
-    const list = await Promise.all(r.results.slice(0, 20).map((m) => homeDetails(token, m)));
-    return list.filter((h): h is HomeMovie => !!h && h.homeDate > today);
+  return cached(`home:anticipated2:${today}`, 12 * 3600_000, async () => {
+    const r = await discoverHome(token, addDays(today, 1), addDays(today, 180), 4);
+    const seen = new Set<number>();
+    const list = await Promise.all(r.filter((m) => !seen.has(m.id) && seen.add(m.id)).slice(0, 80).map((m) => homeDetails(token, m)));
+    return list.filter((h): h is HomeMovie => !!h && h.homeDate > today).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0)).slice(0, 60);
   });
 }
 
