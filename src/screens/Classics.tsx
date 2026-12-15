@@ -1,10 +1,7 @@
 // Séries e filmes míticos, para quando apetece rever algo mais antigo.
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { classics, tvmazeIdFor, type Classic } from "../data/api";
-import { say, useStore } from "../data/store";
-import { Carousel, useAsync } from "../ui/components";
-import type { Anticipated } from "../data/types";
+import { classics, type Classic } from "../data/api";
+import { useStore } from "../data/store";
+import { Carousel, tmdbSerieLink, useAsync } from "../ui/components";
 
 const poster = (p: string | null, size = "w342") => (p ? `https://image.tmdb.org/t/p/${size}${p}` : null);
 const nota = (v: number) => `★ ${v.toFixed(1).replace(".", ",")}`;
@@ -13,21 +10,12 @@ export function ClassicsSection({ kind }: { kind: "tv" | "movie" }) {
   const token = useStore((s) => s.prefs.tmdbToken);
   const rated = useAsync(() => (token ? classics(token, kind, "rated") : Promise.resolve([] as Classic[])), [token, kind]);
   const loved = useAsync(() => (token ? classics(token, kind, "loved") : Promise.resolve([] as Classic[])), [token, kind]);
-  const [opening, setOpening] = useState<number | null>(null);
-  const nav = useNavigate();
   if (!token) return null;
 
-  const open = async (c: Classic) => {
-    if (kind === "movie") return nav(`/filme/${c.id}`);
-    setOpening(c.id);
-    const id = await tvmazeIdFor(token, { tmdbId: c.id, title: c.title, originalTitle: c.originalTitle } as Anticipated).catch(() => null);
-    setOpening(null);
-    if (id) nav(`/serie/${id}`);
-    else say(`Não encontrei "${c.title}" no guia de episódios.`);
-  };
   const items = (list: Classic[] | undefined, prefix: string) => (list ?? []).map((c, i) => ({
     key: `${prefix}${c.id}`, title: c.title, image: poster(c.poster), large: poster(c.poster, "original"),
-    line1: [c.year, nota(c.vote)].filter(Boolean).join(" · "), rank: i + 1, loading: opening === c.id, onClick: () => open(c),
+    line1: [c.year, nota(c.vote)].filter(Boolean).join(" · "), rank: i + 1,
+    to: kind === "movie" ? `/filme/${c.id}` : tmdbSerieLink(c.id, c.title, c.originalTitle),
   }));
   const word = kind === "tv" ? "Séries míticas" : "Filmes míticos";
 

@@ -62,7 +62,10 @@ function Card({ u, hide, today, notStarted }: { u: ReturnType<typeof upNext>[num
   ].filter(Boolean).join(" · ");
   return (
     <div className="card upnext" data-anchor={`u-${u.show.id}`}>
-      <Poster src={u.show.imageUrl} large={u.show.imageLarge} title={u.show.name} channel={u.show.channel} width={64} />
+      {/* a capa também é link da série (botão direito → abrir noutro separador); clicar continua a mostrar a capa em grande */}
+      <Link to={`/serie/${u.show.id}`} style={{ display: "contents" }}>
+        <Poster src={u.show.imageUrl} large={u.show.imageLarge} title={u.show.name} channel={u.show.channel} width={64} />
+      </Link>
       <Link to={`/serie/${u.show.id}`} className="body">
         <span className="clamp2" style={{ fontWeight: 800, fontSize: 16 }}>{u.show.name}</span>
         <span className="clamp1">{[episodeCode(e.season, e.number), episodeTitle(e.name, hide)].filter(Boolean).join(" · ")}</span>

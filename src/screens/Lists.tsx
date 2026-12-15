@@ -159,7 +159,6 @@ type AnimeSort = "airing" | "pop" | "top";
 export function AnimeDiscover() {
   const [sort, setSort] = useSessionState<AnimeSort>("sort:anime", "airing");
   const [q, setQ] = useSessionState("q:anime", "");
-  const nav = useNavigate();
   const term = useDebounced(q.trim(), 450);
   const results = useAsync(() => (term.length >= 2 ? searchAnime(term) : Promise.resolve(null)), [term]);
   const season = useAsync(() => animeSeason(), []);
@@ -184,12 +183,12 @@ export function AnimeDiscover() {
   const upItem = (list: AniMedia[]) => list.map((m, i) => ({
     key: `u${m.id}`, title: aniTitle(m), image: m.coverImage?.extraLarge ?? m.coverImage?.large, large: m.coverImage?.extraLarge,
     line1: dateLabel(m) ?? "Data por anunciar", line2: m.format === "MOVIE" ? "Filme" : m.format === "ONA" ? "Streaming" : "Série",
-    rank: i + 1, onClick: () => nav(`/anime/${m.id}`),
+    rank: i + 1, to: `/anime/${m.id}`,
   }));
   const clItem = (list: AniMedia[] | undefined, prefix: string) => (list ?? []).map((m, i) => ({
     key: `${prefix}${m.id}`, title: aniTitle(m), image: m.coverImage?.extraLarge ?? m.coverImage?.large, large: m.coverImage?.extraLarge,
     line1: [m.startDate?.year, m.averageScore != null ? `★ ${(m.averageScore / 10).toFixed(1).replace(".", ",")}` : null].filter(Boolean).join(" · "),
-    line2: m.format === "MOVIE" ? "Filme" : "Série", rank: i + 1, onClick: () => nav(`/anime/${m.id}`),
+    line2: m.format === "MOVIE" ? "Filme" : "Série", rank: i + 1, to: `/anime/${m.id}`,
   }));
 
   const row = (m: AniMedia) => {
@@ -324,7 +323,7 @@ export function MoviesList({ withAnticipated = false }: { withAnticipated?: bool
         key: `am${m.id}`, title: m.title, image: tmdbPoster(m.poster_path), large: tmdbPoster(m.poster_path, "original"),
         line1: `${m.digitalDate === m.homeDate ? "Digital" : "Blu-ray"} · ${shortDate(m.homeDate, year)}`,
         line2: m.theatricalDate ? `Cinema: ${shortDate(m.theatricalDate, year)}` : null,
-        rank: i + 1, onClick: () => nav(`/filme/${m.id}`),
+        rank: i + 1, to: `/filme/${m.id}`,
       }))} />}
       {withAnticipated && <ClassicsSection kind="movie" />}
       {movies.loading && <div className="small muted" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14 }}><span className="spinner" />A procurar as datas de digital e Blu-ray…</div>}

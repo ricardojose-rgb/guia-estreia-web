@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { carouselPos } from "./memory";
+import { Link } from "react-router-dom";
 import { openResolved, rtSearch, rtUrl, type Ids } from "../data/links";
 import { Check, ChevronLeft, ChevronRight, Play, Plus, X } from "lucide-react";
 import { largeImage, type TrailerRef } from "../data/api";
@@ -186,9 +187,15 @@ export function AniScore({ score }: { score: number }) {
   return <span className="score ani" style={{ background: bg }}>{score}%</span>;
 }
 
+/** Link para a página de uma série que só tem id do TMDB (a página /tmdb/tv/:id encontra-a no guia de episódios). */
+export const tmdbSerieLink = (tmdbId: number, title: string, originalTitle?: string | null) =>
+  `/tmdb/tv/${tmdbId}?t=${encodeURIComponent(title)}&o=${encodeURIComponent(originalTitle || title)}`;
+
 export interface CarouselItem {
   key: string; title: string; image?: string | null; large?: string | null;
   line1?: string | null; line2?: string | null; rank?: number; loading?: boolean; onClick?: () => void; href?: string;
+  /** página do próprio site: fica um link a sério (botão direito → abrir noutro separador) */
+  to?: string;
 }
 
 export function Carousel({ title, items }: { title: string; items: CarouselItem[] }) {
@@ -238,7 +245,9 @@ export function Carousel({ title, items }: { title: string; items: CarouselItem[
           );
           return it.href
             ? <a key={it.key} className="item" href={it.href} target="_blank" rel="noopener">{inner}</a>
-            : <button key={it.key} className="item" onClick={it.onClick} disabled={it.loading}>{inner}</button>;
+            : it.to
+              ? <Link key={it.key} className="item" to={it.to}>{inner}</Link>
+              : <button key={it.key} className="item" onClick={it.onClick} disabled={it.loading}>{inner}</button>;
         })}
       </div>
     </section>

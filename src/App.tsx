@@ -9,6 +9,7 @@ import { ScrollMemory } from "./ui/memory";
 import UpNextScreen from "./screens/UpNext";
 import MyShows from "./screens/MyShows";
 import ShowPage from "./screens/ShowPage";
+import TmdbSerie from "./screens/TmdbSerie";
 import Settings from "./screens/Settings";
 import { SeriesDiscover } from "./screens/Discover";
 import { AnimeAgenda, AnimeDiscover, MoviesList, SeriesAgenda } from "./screens/Lists";
@@ -109,6 +110,7 @@ function Shell() {
           <Route path="/descobrir" element={<Page title="Descobrir"><Discover /></Page>} />
           <Route path="/definicoes" element={<Page title="Definições"><Settings /></Page>} />
           <Route path="/serie/:id" element={<div className="page"><ShowPage /></div>} />
+          <Route path="/tmdb/tv/:id" element={<div className="page"><TmdbSerie /></div>} />
           <Route path="/filmes" element={<Page title="Os meus filmes"><MyMovies /></Page>} />
           <Route path="/filme/:id" element={<div className="page"><MoviePage /></div>} />
           <Route path="/anime/:id" element={<div className="page"><AnimePage /></div>} />

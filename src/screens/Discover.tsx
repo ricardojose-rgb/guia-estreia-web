@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import type { Anticipated, Premiere, TmShow } from "../data/types";
-import { anticipatedSeries, channelOf, friendlyError, premieres, tvmazeIdFor, TvMaze } from "../data/api";
-import { follow, say, useStore } from "../data/store";
+import { anticipatedSeries, channelOf, friendlyError, premieres, TvMaze } from "../data/api";
+import { follow, useStore } from "../data/store";
 import { shortDate, statusPt, usToday } from "../data/dates";
-import { Carousel, Empty, FollowButton, Poster, Spinner, useAsync } from "../ui/components";
+import { Carousel, Empty, FollowButton, Poster, Spinner, tmdbSerieLink, useAsync } from "../ui/components";
 import { PremiereRow } from "./Lists";
 import { ClassicsSection } from "./Classics";
 import { useSessionState } from "../ui/memory";
@@ -19,7 +19,6 @@ export function SeriesDiscover() {
   const token = useStore((s) => s.prefs.tmdbToken);
   const prem = useAsync(() => premieres(), []);
   const ant = useAsync(() => (token ? anticipatedSeries(token) : Promise.resolve([] as Anticipated[])), [token]);
-  const [opening, setOpening] = useState<number | null>(null);
   const nav = useNavigate();
   const year = Number(usToday().slice(0, 4));
 
@@ -35,18 +34,10 @@ export function SeriesDiscover() {
     return () => { alive = false; clearTimeout(h); };
   }, [q]);
 
-  const openAnticipated = async (a: Anticipated) => {
-    setOpening(a.tmdbId);
-    const id = await tvmazeIdFor(token, a).catch(() => null);
-    setOpening(null);
-    if (id) nav(`/serie/${id}`);
-    else say(`"${a.title}" ainda não tem página no guia de episódios. Tenta mais perto da estreia.`);
-  };
-
   const toItem = (a: Anticipated) => ({
-    key: `${a.tmdbId}-${a.isNew}`, title: a.title, image: a.posterUrl, rank: a.rank, loading: opening === a.tmdbId,
+    key: `${a.tmdbId}-${a.isNew}`, title: a.title, image: a.posterUrl, rank: a.rank,
     line1: [!a.isNew && a.season ? `S${String(a.season).padStart(2, "0")}` : null, a.date ? shortDate(a.date, year) : "Data por anunciar"].filter(Boolean).join(" · "),
-    line2: a.network, onClick: () => openAnticipated(a),
+    line2: a.network, to: tmdbSerieLink(a.tmdbId, a.title, a.originalTitle),
   });
 
   return (
