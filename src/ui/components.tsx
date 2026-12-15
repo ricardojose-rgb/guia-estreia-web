@@ -277,12 +277,24 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]) {
 
 
 const embedUrl = (t: TrailerRef) =>
-  t.site === "youtube" ? `https://www.youtube.com/embed/${t.id}?autoplay=1&rel=0&playsinline=1`
+  // sem legendas: hl=en evita que o YouTube as ligue sozinho (língua do browser ≠ língua do vídeo)
+  t.site === "youtube" ? `https://www.youtube.com/embed/${t.id}?autoplay=1&rel=0&playsinline=1&hl=en&cc_load_policy=0&cc_lang_pref=en&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
   : t.site === "vimeo" ? `https://player.vimeo.com/video/${t.id}?autoplay=1`
   : `https://www.dailymotion.com/embed/video/${t.id}?autoplay=1`;
 const watchUrl = (t: TrailerRef) =>
   t.site === "youtube" ? `https://www.youtube.com/watch?v=${t.id}` : t.site === "vimeo" ? `https://vimeo.com/${t.id}` : `https://www.dailymotion.com/video/${t.id}`;
 const SITE_NAME = { youtube: "YouTube", vimeo: "Vimeo", dailymotion: "Dailymotion" } as const;
+/** Desliga as legendas do leitor do YouTube (vai repetindo uns segundos, até o leitor estar pronto). */
+function semLegendas(f: HTMLIFrameElement) {
+  const send = (o: object) => { try { f.contentWindow?.postMessage(JSON.stringify(o), "*"); } catch { /* nada */ } };
+  let n = 0;
+  const id = window.setInterval(() => {
+    send({ event: "listening", id: 1 });
+    send({ event: "command", func: "unloadModule", args: ["captions"] });
+    send({ event: "command", func: "unloadModule", args: ["cc"] });
+    if (++n > 20) window.clearInterval(id);
+  }, 500);
+}
 
 /** Botão que abre o trailer numa janela da própria página. Sem trailer encontrado, abre a pesquisa no YouTube. */
 export function TrailerButton({ resolve, query }: { resolve: () => Promise<TrailerRef | null>; query: string }) {
@@ -308,7 +320,8 @@ export function TrailerButton({ resolve, query }: { resolve: () => Promise<Trail
         <div className="trailer-back" onClick={() => setT(null)} role="dialog" aria-label="Trailer">
           <div className="trailer-box" onClick={(e) => e.stopPropagation()}>
             <div className="trailer-frame">
-              <iframe src={embedUrl(t)} title="Trailer" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+              <iframe src={embedUrl(t)} title="Trailer" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
+                onLoad={t.site === "youtube" ? (e) => semLegendas(e.currentTarget) : undefined} />
             </div>
             <div className="trailer-actions">
               <a className="btn tonal" href={watchUrl(t)} target="_blank" rel="noopener">Abrir no {SITE_NAME[t.site]}</a>
