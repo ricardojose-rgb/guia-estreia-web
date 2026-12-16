@@ -166,6 +166,7 @@ export function AnimeDiscover() {
   const rated = useAsync(() => animeClassics(true).catch(() => [] as AniMedia[]), []);
   const loved = useAsync(() => animeClassics(false).catch(() => [] as AniMedia[]), []);
   const links = useStore((s) => s.animeLinks);
+  const allShows = useStore((s) => s.shows);
   const shows = useStore((s) => s.shows);
   const pending = useStore((s) => s.pending);
   const today = jpToday();
