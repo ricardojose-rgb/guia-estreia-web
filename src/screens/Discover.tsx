@@ -5,7 +5,7 @@ import type { Anticipated, Premiere, TmShow } from "../data/types";
 import { anticipatedSeries, channelOf, friendlyError, premieres, TvMaze } from "../data/api";
 import { follow, useStore } from "../data/store";
 import { shortDate, statusPt, usToday } from "../data/dates";
-import { Carousel, Empty, FollowButton, Poster, Spinner, tmdbSerieLink, useAsync } from "../ui/components";
+import { Carousel, Empty, FollowButton, Poster, Spinner, normTitle, tmdbSerieLink, useAsync, useFollowedTitles } from "../ui/components";
 import { PremiereRow } from "./Lists";
 import { ClassicsSection } from "./Classics";
 import { useSessionState } from "../ui/memory";
@@ -34,8 +34,9 @@ export function SeriesDiscover() {
     return () => { alive = false; clearTimeout(h); };
   }, [q]);
 
+  const titles = useFollowedTitles();
   const toItem = (a: Anticipated) => ({
-    key: `${a.tmdbId}-${a.isNew}`, title: a.title, image: a.posterUrl, rank: a.rank,
+    key: `${a.tmdbId}-${a.isNew}`, title: a.title, image: a.posterUrl, rank: a.rank, followed: titles.has(normTitle(a.title)),
     line1: [!a.isNew && a.season ? `S${String(a.season).padStart(2, "0")}` : null, a.date ? shortDate(a.date, year) : "Data por anunciar"].filter(Boolean).join(" · "),
     line2: a.network, to: tmdbSerieLink(a.tmdbId, a.title, a.originalTitle),
   });

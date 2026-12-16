@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { carouselPos } from "./memory";
 import { Link } from "react-router-dom";
 import { openResolved, rtSearch, rtUrl, type Ids } from "../data/links";
@@ -26,8 +26,8 @@ const initials = (t: string) =>
   t.split(/[\s:\-]+/).filter((w) => w && /[\p{L}\p{N}]/u.test(w[0])).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
 
 /** Poster com capa de reserva. Com zoomable, clicar abre a imagem em grande. */
-export function Poster({ src, large, title, channel, width, zoomable = true, rank }: {
-  src?: string | null; large?: string | null; title: string; channel?: string | null; width: number | string; zoomable?: boolean; rank?: number;
+export function Poster({ src, large, title, channel, width, zoomable = true, rank, followed }: {
+  src?: string | null; large?: string | null; title: string; channel?: string | null; width: number | string; zoomable?: boolean; rank?: number; followed?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -44,7 +44,7 @@ export function Poster({ src, large, title, channel, width, zoomable = true, ran
       >
         {(!show || !loaded) && <div className="mono" style={{ background: channelColor(channel) }}>{initials(title)}</div>}
         {show && <img src={src!} alt="" loading="lazy" style={{ opacity: loaded ? 1 : 0 }} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
-        {rank != null && <span className="rank">{rank}</span>}
+        {(rank != null || followed) && <span className={`rank${followed ? " followed" : ""}`}>{followed && <Check size={13} strokeWidth={3} aria-label="A seguir" />}{rank}</span>}
       </div>
       {open && <ImageViewer src={large ?? largeImage(src) ?? src!} fallback={src!} title={title} onClose={() => setOpen(false)} />}
     </>
@@ -193,7 +193,7 @@ export const tmdbSerieLink = (tmdbId: number, title: string, originalTitle?: str
 
 export interface CarouselItem {
   key: string; title: string; image?: string | null; large?: string | null;
-  line1?: string | null; line2?: string | null; rank?: number; loading?: boolean; onClick?: () => void; href?: string;
+  line1?: string | null; line2?: string | null; rank?: number; followed?: boolean; loading?: boolean; onClick?: () => void; href?: string;
   /** página do próprio site: fica um link a sério (botão direito → abrir noutro separador) */
   to?: string;
 }
@@ -235,7 +235,7 @@ export function Carousel({ title, items }: { title: string; items: CarouselItem[
           const inner = (
             <>
               <div style={{ position: "relative" }}>
-                <Poster src={it.image} large={it.large} title={it.title} width="100%" zoomable={false} rank={it.rank} />
+                <Poster src={it.image} large={it.large} title={it.title} width="100%" zoomable={false} rank={it.rank} followed={it.followed} />
                 {it.loading && <div className="center" style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,.35)", borderRadius: 12 }}><span className="spinner" /></div>}
               </div>
               <span className="clamp2" style={{ fontWeight: 800 }}>{it.title}</span>
@@ -341,4 +341,13 @@ export function TrailerButton({ resolve, query }: { resolve: () => Promise<Trail
       )}
     </>
   );
+}
+
+/** Título sem acentos, maiúsculas nem pontuação, para reconhecer a mesma série em fontes diferentes. */
+export const normTitle = (s: string) => s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Títulos (normalizados) das séries e animes que segues. */
+export function useFollowedTitles(): Set<string> {
+  const shows = useStore((s) => s.shows);
+  return useMemo(() => new Set(Object.values(shows).map((x) => normTitle(x.name))), [shows]);
 }

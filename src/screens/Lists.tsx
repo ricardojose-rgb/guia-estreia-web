@@ -12,7 +12,7 @@ import { addDays, jpDayTime, jpToday, episodeCode, episodeTitle, MONTHS_SHORT, p
 import { useDebounced, useSessionState } from "../ui/memory";
 import { isAnime } from "./MyShows";
 import { ClassicsSection } from "./Classics";
-import { AniScore, Carousel, Chips, DayHeader, Empty, FollowButton, Poster, ScoreChips, Spinner, Tag, useAsync } from "../ui/components";
+import { AniScore, Carousel, Chips, DayHeader, Empty, FollowButton, Poster, ScoreChips, Spinner, Tag, normTitle, useAsync, useFollowedTitles } from "../ui/components";
 import { Check } from "lucide-react";
 
 // ---------------- Séries ----------------
@@ -180,12 +180,16 @@ export function AnimeDiscover() {
   const ups = upcoming.data ?? [];
   const newOnes = ups.filter((m) => !isSequel(m));
   const seqs = ups.filter((m) => isSequel(m));
+  const titles = useFollowedTitles();
+  const isFollowed = (m: AniMedia) => !!(links[m.id] && allShows[links[m.id]]) || titles.has(normTitle(aniTitle(m)));
   const upItem = (list: AniMedia[]) => list.map((m, i) => ({
+    followed: isFollowed(m),
     key: `u${m.id}`, title: aniTitle(m), image: m.coverImage?.extraLarge ?? m.coverImage?.large, large: m.coverImage?.extraLarge,
     line1: dateLabel(m) ?? "Data por anunciar", line2: m.format === "MOVIE" ? "Filme" : m.format === "ONA" ? "Streaming" : "Série",
     rank: i + 1, to: `/anime/${m.id}`,
   }));
   const clItem = (list: AniMedia[] | undefined, prefix: string) => (list ?? []).map((m, i) => ({
+    followed: isFollowed(m),
     key: `${prefix}${m.id}`, title: aniTitle(m), image: m.coverImage?.extraLarge ?? m.coverImage?.large, large: m.coverImage?.extraLarge,
     line1: [m.startDate?.year, m.averageScore != null ? `★ ${(m.averageScore / 10).toFixed(1).replace(".", ",")}` : null].filter(Boolean).join(" · "),
     line2: m.format === "MOVIE" ? "Filme" : "Série", rank: i + 1, to: `/anime/${m.id}`,
@@ -266,6 +270,7 @@ function dateLabel(m: AniMedia): string | null {
 
 export function MoviesList({ withAnticipated = false }: { withAnticipated?: boolean }) {
   const token = useStore((s) => s.prefs.tmdbToken);
+  const savedMovies = useStore((s) => s.movies);
   const omdb = useStore((s) => s.prefs.omdbKey);
   const mdb = useStore((s) => s.prefs.mdblistKey);
   const nav = useNavigate();
@@ -323,7 +328,7 @@ export function MoviesList({ withAnticipated = false }: { withAnticipated?: bool
         key: `am${m.id}`, title: m.title, image: tmdbPoster(m.poster_path), large: tmdbPoster(m.poster_path, "original"),
         line1: `${m.digitalDate === m.homeDate ? "Digital" : "Blu-ray"} · ${shortDate(m.homeDate, year)}`,
         line2: m.theatricalDate ? `Cinema: ${shortDate(m.theatricalDate, year)}` : null,
-        rank: i + 1, to: `/filme/${m.id}`,
+        rank: i + 1, followed: !!savedMovies[m.id], to: `/filme/${m.id}`,
       }))} />}
       {withAnticipated && <ClassicsSection kind="movie" />}
       {movies.loading && <div className="small muted" style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 14 }}><span className="spinner" />A procurar as datas de digital e Blu-ray…</div>}
