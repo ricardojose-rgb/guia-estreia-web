@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { del as idbDel, get as idbGet, set as idbSet } from "idb-keyval";
 import type { AniMedia, Backup, Episode, MovieEntry, Prefs, Show, TmEpisode, TmShow, WatchedEntry } from "./types";
-import { channelOf, findAnimeShow, friendlyError, TvMaze } from "./api";
+import { animeDetails, channelOf, findAnimeShow, friendlyError, TvMaze } from "./api";
 import { usToday } from "./dates";
 import { canonical, emptyDoc, merge, parseDoc, type SyncDoc } from "./syncDoc";
 import { findOrCreateGist, GistError, readGist, whoAmI, writeGist } from "./gist";
@@ -119,7 +119,20 @@ export const dismissToast = () => setState({ toast: null }, false);
   // Atualiza em segundo plano se a última atualização tiver mais de 6 horas
   const last = Number(localStorage.getItem("guia:lastRefresh") || 0);
   if (ids.length && Date.now() - last > 6 * 3600_000) refreshAll(true);
+  refreshAnimeCovers();
 })();
+
+/** Troca a imagem dos animes seguidos pela capa do AniList (uma vez por série). */
+async function refreshAnimeCovers() {
+  for (const [aniId, showId] of Object.entries(state.animeLinks)) {
+    const sh = state.shows[showId];
+    if (!sh || sh.imageUrl?.includes("anilist.co") || Number(aniId) <= 0) continue;
+    const d = await animeDetails(Number(aniId)).catch(() => null);
+    const c = d?.coverImage;
+    const url = c?.large ?? c?.extraLarge;
+    if (url) setState((s) => s.shows[showId] ? { shows: { ...s.shows, [showId]: { ...s.shows[showId], imageUrl: url, imageLarge: c?.extraLarge ?? url } } } : {});
+  }
+}
 
 // ---------- conversões ----------
 export function toShow(s: TmShow, addedAt = Date.now()): Show {
@@ -186,7 +199,11 @@ export async function followAnime(m: AniMedia, title: string) {
   try {
     const show = await findAnimeShow(m);
     if (!show) { say(`Não encontrei "${title}" no guia de episódios. Experimenta procurá-lo em Séries.`); return; }
-    setState((s) => ({ shows: { ...s.shows, [show.id]: toShow(show) }, animeLinks: { ...s.animeLinks, [m.id]: show.id }, removed: without(s.removed, show.id) }));
+    // Capa a sério do AniList em vez das imagens de promoção do TVmaze
+    const cover = m.coverImage?.large ?? m.coverImage?.extraLarge, coverBig = m.coverImage?.extraLarge ?? cover;
+    const entry = toShow(show);
+    if (cover) { entry.imageUrl = cover; entry.imageLarge = coverBig ?? cover; }
+    setState((s) => ({ shows: { ...s.shows, [show.id]: entry }, animeLinks: { ...s.animeLinks, [m.id]: show.id }, removed: without(s.removed, show.id) }));
     await refreshShow(show.id).catch(() => {});
     say(`✓ A seguir ${show.name}`);
   } catch (e) { say(friendlyError(e)); }

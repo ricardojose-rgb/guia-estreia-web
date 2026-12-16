@@ -12,6 +12,7 @@ export default function ShowPage() {
   const id = Number(useParams().id);
   const aniId = Number(new URLSearchParams(useLocation().search).get("ani")) || undefined;
   const nav = useNavigate();
+  const shows = useStore((s) => s.shows);
   const followed = useStore((s) => !!s.shows[id]);
   const localEps = useStore((s) => s.episodes[id]);
   const watched = useStore((s) => s.watched);
@@ -55,14 +56,16 @@ export default function ShowPage() {
   const summary = stripHtml(show.summary);
   const lastSeason = seasons[0]?.[0];
 
+  const stored = shows[show.id];
+  const aniCover = stored?.imageUrl?.includes("anilist.co") ? stored : null;
   return (
     <>
       <div className="hero">
-        {show.image?.original && <div className="backdrop" style={{ backgroundImage: `url(${show.image.original})` }} />}
+        {(aniCover?.imageLarge ?? show.image?.original) && <div className="backdrop" style={{ backgroundImage: `url(${aniCover?.imageLarge ?? show.image?.original})` }} />}
         <div className="fade" />
         <button className="btn ghost back" onClick={() => nav(-1)}><ArrowLeft size={18} />Voltar</button>
         <div className="content">
-          <Poster src={show.image?.medium} large={show.image?.original} title={show.name} channel={channelOf(show)} width={160} />
+          <Poster src={aniCover?.imageUrl ?? show.image?.medium} large={aniCover?.imageLarge ?? show.image?.original} title={show.name} channel={channelOf(show)} width={160} />
           <div className="info">
             <h1>{show.name}</h1>
             <span className="muted">{[show.premiered?.slice(0, 4), channelOf(show), statusPt(show.status)].filter(Boolean).join(" · ")}</span>
