@@ -36,7 +36,7 @@ export function Poster({ src, large, title, channel, width, zoomable = true, ran
   return (
     <>
       <div
-        className={`poster${zoomable && show ? " zoomable" : ""}`}
+        className={`poster${zoomable && show ? " zoomable" : ""}${followed ? " is-followed" : ""}`}
         style={{ width }}
         onClick={zoomable && show ? (e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); } : undefined}
         role={zoomable && show ? "button" : undefined}
@@ -44,6 +44,7 @@ export function Poster({ src, large, title, channel, width, zoomable = true, ran
       >
         {(!show || !loaded) && <div className="mono" style={{ background: channelColor(channel) }}>{initials(title)}</div>}
         {show && <img src={src!} alt="" loading="lazy" style={{ opacity: loaded ? 1 : 0 }} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
+        {followed && <span className="following-strip">✓ A SEGUIR</span>}
         {(rank != null || followed) && <span className={`rank${followed ? " followed" : ""}`}>{followed && <Check size={13} strokeWidth={3} aria-label="A seguir" />}{rank}</span>}
       </div>
       {open && <ImageViewer src={large ?? largeImage(src) ?? src!} fallback={src!} title={title} onClose={() => setOpen(false)} />}
