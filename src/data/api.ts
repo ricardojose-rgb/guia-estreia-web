@@ -321,16 +321,16 @@ export function anticipatedMovies(token: string): Promise<TmdbMovie[]> {
 
 /** Séries mais aguardadas: novas e temporadas novas nos próximos 4 meses. */
 export function anticipatedSeries(token: string): Promise<Anticipated[]> {
-  return cached("series:anticipated", 12 * 3600_000, async () => {
+  return cached("series:anticipated2", 12 * 3600_000, async () => {
     const today = usToday();
     const until = addDays(today, 120);
-    const base = "discover/tv?language=en-US&sort_by=popularity.desc&include_adult=false&with_type=2|4&without_genres=10763|10764|10767";
+    const base = "discover/tv?language=en-US&sort_by=popularity.desc&include_adult=false&with_type=2|4&without_genres=10763|10764|10767&with_origin_country=US|GB|CA|AU|IE|NZ";
     type Tv = { id: number; name: string; original_name?: string; original_language?: string; poster_path?: string | null; first_air_date?: string };
     const [n, r] = await Promise.all([
       tmdb<{ results: Tv[] }>(token, `${base}&first_air_date.gte=${today}&first_air_date.lte=${until}`),
       tmdb<{ results: Tv[] }>(token, `${base}&air_date.gte=${today}&air_date.lte=${until}&first_air_date.lte=${addDays(today, -60)}`),
     ]);
-    const newOnes = n.results.filter(notIndian).slice(0, 20), back = r.results.filter(notIndian).slice(0, 20);
+    const newOnes = n.results.filter(notIndian).slice(0, 30), back = r.results.filter(notIndian).slice(0, 30);
     const all = [...newOnes.map((t) => [t, true] as const), ...back.map((t) => [t, false] as const)];
     const details = await Promise.all(all.map(([t]) =>
       tmdb<{ next_episode_to_air?: { air_date?: string; season_number?: number } | null; networks?: { name?: string }[] }>(token, `tv/${t.id}?language=en-US`).catch(() => null)));
@@ -344,7 +344,21 @@ export function anticipatedSeries(token: string): Promise<Anticipated[]> {
         rank: isNew ? i + 1 : i - newOnes.length + 1,
       };
     });
-    return out.filter((a) => a.isNew || (a.date != null && a.date >= today));
+    const dated = out.filter((a) => a.isNew || (a.date != null && a.date >= today));
+    // Só ficam as séries com página no guia de episódios (TVmaze), como na app: as outras não abrem
+    // e enchiam a lista (anime e séries pouco conhecidas por cá)
+    const ok: boolean[] = new Array(dated.length).fill(false);
+    let next = 0;
+    await Promise.all([0, 1, 2].map(async () => {
+      while (next < dated.length) {
+        const i = next++;
+        ok[i] = (await tvmazeIdFor(token, dated[i]).catch(() => null)) != null;
+      }
+    }));
+    const kept = dated.filter((_, i) => ok[i]);
+    const nn = kept.filter((a) => a.isNew).slice(0, 20).map((a, i) => ({ ...a, rank: i + 1 }));
+    const rr = kept.filter((a) => !a.isNew).slice(0, 20).map((a, i) => ({ ...a, rank: i + 1 }));
+    return [...nn, ...rr];
   });
 }
 
