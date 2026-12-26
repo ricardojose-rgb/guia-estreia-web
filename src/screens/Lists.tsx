@@ -183,12 +183,13 @@ export function AnimeDiscover() {
   const seqs = ups.filter((m) => isSequel(m));
   const titles = useFollowedTitles();
   const isFollowed = (m: AniMedia) => !!(links[m.id] && allShows[links[m.id]]) || titles.has(normTitle(aniTitle(m)));
-  // Novas temporadas: o poster da série (com o nome) em vez da ilustração do AniList
+  // Estreias: o poster da série (com o nome), quando existe, em vez da ilustração do AniList
   const [seqPosters, setSeqPosters] = useState<Record<number, { medium: string | null; large: string | null } | null>>({});
-  const seqKey = seqs.map((m) => m.id).join(",");
+  const posterList = [...newOnes.slice(0, 20), ...seqs.slice(0, 20)];
+  const seqKey = posterList.map((m) => m.id).join(",");
   useEffect(() => {
     let alive = true;
-    const queue = [...seqs];
+    const queue = [...posterList];
     const worker = async () => {
       for (let m = queue.shift(); m && alive; m = queue.shift()) {
         const p = await animePosterFromShow(m).catch(() => null);
@@ -202,8 +203,8 @@ export function AnimeDiscover() {
   const upItem = (list: AniMedia[]) => list.map((m, i) => ({
     followed: isFollowed(m),
     key: `u${m.id}`, title: aniTitle(m),
-    image: (isSequel(m) && seqPosters[m.id]?.medium) || (m.coverImage?.extraLarge ?? m.coverImage?.large),
-    large: (isSequel(m) && seqPosters[m.id]?.large) || m.coverImage?.extraLarge,
+    image: seqPosters[m.id]?.medium || (m.coverImage?.extraLarge ?? m.coverImage?.large),
+    large: seqPosters[m.id]?.large || m.coverImage?.extraLarge,
     line1: dateLabel(m) ?? "Data por anunciar", line2: m.format === "MOVIE" ? "Filme" : m.format === "ONA" ? "Streaming" : "Série",
     rank: i + 1, to: `/anime/${m.id}`,
   }));
