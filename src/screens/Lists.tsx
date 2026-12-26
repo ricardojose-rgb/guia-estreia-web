@@ -4,7 +4,7 @@ import { MovieButtons } from "./Movies";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type { AniMedia, AnimeEpisode, HomeMovie, Premiere, TmdbMovie } from "../data/types";
 import {
-  aniTitle, animeClassics, animeSchedule, animeSeason, animeUpcoming, isSequel, searchAnime, anticipatedHome, friendlyError, homeReleases, scoresForMovie, premieres, searchMovies, tmdbPoster,
+  aniTitle, animeClassics, animePosterFromShow, animeSchedule, animeSeason, animeUpcoming, isSequel, searchAnime, anticipatedHome, friendlyError, homeReleases, scoresForMovie, premieres, searchMovies, tmdbPoster,
 } from "../data/api";
 import { followAnime, followById, setWatched, markWatched, toMovieEntry, useStore } from "../data/store";
 import { agendaEpisodes, type AgendaEpisode } from "../data/selectors";
@@ -183,9 +183,27 @@ export function AnimeDiscover() {
   const seqs = ups.filter((m) => isSequel(m));
   const titles = useFollowedTitles();
   const isFollowed = (m: AniMedia) => !!(links[m.id] && allShows[links[m.id]]) || titles.has(normTitle(aniTitle(m)));
+  // Novas temporadas: o poster da série (com o nome) em vez da ilustração do AniList
+  const [seqPosters, setSeqPosters] = useState<Record<number, { medium: string | null; large: string | null } | null>>({});
+  const seqKey = seqs.map((m) => m.id).join(",");
+  useEffect(() => {
+    let alive = true;
+    const queue = [...seqs];
+    const worker = async () => {
+      for (let m = queue.shift(); m && alive; m = queue.shift()) {
+        const p = await animePosterFromShow(m).catch(() => null);
+        if (alive) setSeqPosters((cur) => ({ ...cur, [m.id]: p }));
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seqKey]);
   const upItem = (list: AniMedia[]) => list.map((m, i) => ({
     followed: isFollowed(m),
-    key: `u${m.id}`, title: aniTitle(m), image: m.coverImage?.extraLarge ?? m.coverImage?.large, large: m.coverImage?.extraLarge,
+    key: `u${m.id}`, title: aniTitle(m),
+    image: (isSequel(m) && seqPosters[m.id]?.medium) || (m.coverImage?.extraLarge ?? m.coverImage?.large),
+    large: (isSequel(m) && seqPosters[m.id]?.large) || m.coverImage?.extraLarge,
     line1: dateLabel(m) ?? "Data por anunciar", line2: m.format === "MOVIE" ? "Filme" : m.format === "ONA" ? "Streaming" : "Série",
     rank: i + 1, to: `/anime/${m.id}`,
   }));

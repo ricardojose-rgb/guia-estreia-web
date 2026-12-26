@@ -260,6 +260,18 @@ export function animeTvmazeId(m: AniMedia): Promise<number | null> {
   return cached(`anitv2:${m.id}`, 3 * 86400_000, async () => (await findAnimeShow(m))?.id ?? null);
 }
 
+/**
+ * Poster da série (TVmaze) de uma nova temporada. Nas sequelas o AniList costuma dar uma ilustração
+ * sem o nome; o poster da série, que é o que se vê na página dela, traz o título.
+ */
+export function animePosterFromShow(m: AniMedia): Promise<{ medium: string | null; large: string | null } | null> {
+  return cached(`anipost:${m.id}`, 3 * 86400_000, async () => {
+    const s = await findAnimeShow(m);
+    const img = s?.image;
+    return img?.medium || img?.original ? { medium: img.medium ?? img.original ?? null, large: img.original ?? img.medium ?? null } : null;
+  });
+}
+
 /** Encontra no TVmaze a série correspondente a um anime. */
 export async function findAnimeShow(m: AniMedia): Promise<TmShow | null> {
   const names = [m.title.english, m.title.romaji].filter(Boolean) as string[];
