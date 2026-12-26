@@ -185,7 +185,7 @@ export function AnimeDiscover() {
   const isFollowed = (m: AniMedia) => !!(links[m.id] && allShows[links[m.id]]) || titles.has(normTitle(aniTitle(m)));
   // Estreias: o poster da série (com o nome), quando existe, em vez da ilustração do AniList
   const [seqPosters, setSeqPosters] = useState<Record<number, { medium: string | null; large: string | null } | null>>({});
-  const posterList = [...newOnes.slice(0, 20), ...seqs.slice(0, 20)];
+  const posterList = [...newOnes, ...seqs];
   const seqKey = posterList.map((m) => m.id).join(",");
   useEffect(() => {
     let alive = true;
