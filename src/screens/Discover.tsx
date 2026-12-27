@@ -17,7 +17,7 @@ export function SeriesDiscover() {
   const shows = useStore((s) => s.shows);
   const pending = useStore((s) => s.pending);
   const token = useStore((s) => s.prefs.tmdbToken);
-  const prem = useAsync(() => premieres(), []);
+  const prem = useAsync(() => premieres(21, false, token), [token]);
   const ant = useAsync(() => (token ? anticipatedSeries(token) : Promise.resolve([] as Anticipated[])), [token]);
   const nav = useNavigate();
   const year = Number(usToday().slice(0, 4));

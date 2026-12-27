@@ -71,10 +71,34 @@ export const channelOf = (s: TmShow) => s.webChannel?.name ?? s.network?.name ??
 const INTERESTING = new Set(["Scripted", "Animation", "Documentary", "Reality"]);
 
 /** Séries novas e regressos de temporada nos próximos [days] dias (TV dos EUA e streaming). */
-export function premieres(days = 21, force = false): Promise<Premiere[]> {
+/** Capa no TMDB para uma série que o TVmaze não tem com imagem: pelo IMDb, pelo TVDB e por fim pelo nome. */
+async function tmdbPosterForShow(token: string, show: TmShow): Promise<string | null> {
+  type Find = { tv_results?: { poster_path?: string | null }[] };
+  try {
+    if (show.externals?.imdb) {
+      const r = await tmdb<Find>(token, `find/${show.externals.imdb}?external_source=imdb_id`);
+      const p = r.tv_results?.[0]?.poster_path;
+      if (p) return tmdbPoster(p);
+    }
+    if (show.externals?.thetvdb) {
+      const r = await tmdb<Find>(token, `find/${show.externals.thetvdb}?external_source=tvdb_id`);
+      const p = r.tv_results?.[0]?.poster_path;
+      if (p) return tmdbPoster(p);
+    }
+    const y = show.premiered?.slice(0, 4);
+    const r = await tmdb<{ results?: { poster_path?: string | null; name?: string }[] }>(token,
+      `search/tv?language=en-US&query=${encodeURIComponent(show.name)}${y ? `&first_air_date_year=${y}` : ""}`);
+    const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const hit = r.results?.find((x) => x.poster_path && x.name && norm(x.name) === norm(show.name));
+    return hit?.poster_path ? tmdbPoster(hit.poster_path) : null;
+  } catch { return null; }
+}
+
+export function premieres(days = 21, force = false, token = ""): Promise<Premiere[]> {
   const today = usToday();
-  return cached(`premieres:${today}`, 12 * 3600_000, async () => {
+  return cached(`premieres2:${today}`, 12 * 3600_000, async () => {
     const out = new Map<string, Premiere>();
+    const shows = new Map<number, TmShow>();
     for (let i = 0; i < days; i++) {
       const day = addDays(today, i);
       const [tv, web] = await Promise.all([
@@ -90,13 +114,27 @@ export function premieres(days = 21, force = false): Promise<Premiere[]> {
         const wc = show.webChannel?.country?.code;
         if (!show.network && wc && wc !== "US") continue;
         const key = `${show.id}-${ep.season}`;
+        shows.set(show.id, show);
         if (!out.has(key)) out.set(key, {
           showId: show.id, title: show.name, date: ep.airdate || day, season: ep.season,
           isNew: ep.season === 1, channel: channelOf(show), imageUrl: show.image?.medium ?? null,
         });
       }
     }
-    return [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+    const items = [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+    // Sem capa no TVmaze: tenta o TMDB (3 de cada vez)
+    if (token) {
+      const missing = items.filter((p) => !p.imageUrl);
+      const queue = [...missing];
+      const worker = async () => {
+        for (let p = queue.shift(); p; p = queue.shift()) {
+          const sh = shows.get(p.showId);
+          if (sh) p.imageUrl = await tmdbPosterForShow(token, sh);
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+    }
+    return items;
   }, force);
 }
 
