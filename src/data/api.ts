@@ -86,11 +86,16 @@ async function tmdbPosterForShow(token: string, show: TmShow): Promise<string | 
       if (p) return tmdbPoster(p);
     }
     const y = show.premiered?.slice(0, 4);
-    const r = await tmdb<{ results?: { poster_path?: string | null; name?: string }[] }>(token,
-      `search/tv?language=en-US&query=${encodeURIComponent(show.name)}${y ? `&first_air_date_year=${y}` : ""}`);
-    const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
-    const hit = r.results?.find((x) => x.poster_path && x.name && norm(x.name) === norm(show.name));
-    return hit?.poster_path ? tmdbPoster(hit.poster_path) : null;
+    const norm = (t: string) => t.toLowerCase().replace(/^the\s+/, "").replace(/[^a-z0-9]+/g, "");
+    // Primeiro com o ano, depois sem ele (o TMDB pode ter outra data)
+    for (const withYear of [true, false]) {
+      if (withYear && !y) continue;
+      const r = await tmdb<{ results?: { poster_path?: string | null; name?: string; original_name?: string }[] }>(token,
+        `search/tv?language=en-US&query=${encodeURIComponent(show.name)}${withYear ? `&first_air_date_year=${y}` : ""}`);
+      const hit = r.results?.find((x) => x.poster_path && [x.name, x.original_name].some((n) => n && norm(n) === norm(show.name)));
+      if (hit?.poster_path) return tmdbPoster(hit.poster_path);
+    }
+    return null;
   } catch { return null; }
 }
 
