@@ -136,7 +136,7 @@ export function AnimeAgenda() {
 }
 
 /** Poster da série (com o nome), o mesmo da página dela; só procura quando o cartão aparece no ecrã. */
-function AnimePoster({ m }: { m: AniMedia }) {
+function AnimePoster({ m, followed }: { m: AniMedia; followed?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [p, setP] = useState<{ medium: string | null; large: string | null } | null>(null);
   useEffect(() => {
@@ -153,7 +153,7 @@ function AnimePoster({ m }: { m: AniMedia }) {
   }, [m.id]);
   return (
     <div ref={ref} style={{ width: "100%" }}>
-      <Poster src={p?.medium ?? m.coverImage?.large ?? m.coverImage?.medium} large={p?.large ?? m.coverImage?.extraLarge} title={aniTitle(m)} width="100%" zoomable={false} />
+      <Poster src={p?.medium ?? m.coverImage?.large ?? m.coverImage?.medium} large={p?.large ?? m.coverImage?.extraLarge} title={aniTitle(m)} width="100%" zoomable={false} followed={followed} />
     </div>
   );
 }
@@ -161,10 +161,14 @@ function AnimePoster({ m }: { m: AniMedia }) {
 function AnimeEpisodeRow({ e }: { e: AnimeEpisode }) {
   const t = ptDayTime(new Date(e.airingAt * 1000));
   const m = e.media;
+  const links = useStore((s) => s.animeLinks);
+  const allShows = useStore((s) => s.shows);
+  const titles = useFollowedTitles();
+  const followed = !!(links[m.id] && allShows[links[m.id]]) || titles.has(normTitle(aniTitle(m)));
   return (
     <Link className="row" to={`/anime/${m.id}`} data-anchor={`ae-${m.id}-${e.episode}`}>
       <span className="body">
-        <AnimePoster m={m} />
+        <AnimePoster m={m} followed={followed} />
         <span className="time">{t.time}</span>
         <span className="title clamp2" style={{ fontSize: 15 }}>{aniTitle(m)}</span>
         <span className="small" style={{ color: e.episode === 1 ? "var(--new)" : "var(--muted)" }}>
@@ -239,14 +243,14 @@ export function AnimeDiscover() {
   }));
 
   const row = (m: AniMedia) => {
-    const followed = !!(links[m.id] && shows[links[m.id]]);
+    const followed = isFollowed(m);
     const n = m.nextAiringEpisode;
     const t = n ? jpDayTime(new Date(n.airingAt * 1000)) : null;
     const pt = n ? ptDayTime(new Date(n.airingAt * 1000)) : null;
     return (
       <div className="row" key={m.id} data-anchor={`a-${m.id}`}>
         <Link className="body" to={`/anime/${m.id}`}>
-          <AnimePoster m={m} />
+          <AnimePoster m={m} followed={followed} />
           <span className="title clamp2">{aniTitle(m)}</span>
           {n && t && <span className="small primary-text">{n.episode > 0 ? `Ep ${n.episode}${m.episodes ? ` de ${m.episodes}` : ""}` : "Próximo ep."} · {t.label} Japão</span>}
           {pt && <span className="small muted">Em Portugal: {pt.label}</span>}
@@ -257,7 +261,7 @@ export function AnimeDiscover() {
             <span className="small muted clamp1">{(m.genres ?? []).slice(0, 2).join(", ")}</span>
           </span>
         </Link>
-        <FollowButton followed={followed} loading={!!pending[`a${m.id}`]} onClick={() => followAnime(m, aniTitle(m))} />
+        {!followed && <FollowButton followed={false} loading={!!pending[`a${m.id}`]} onClick={() => followAnime(m, aniTitle(m))} />}
       </div>
     );
   };
