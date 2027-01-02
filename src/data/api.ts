@@ -293,6 +293,8 @@ export function cleanAnimeTitle(t: string): string {
     .replace(/\b(season|part|cour)\s*\d+\b/gi, "")
     .replace(/\b\d+(st|nd|rd|th)\s+season\b/gi, "")
     .replace(/\bfinal season\b/gi, "")
+    // "Shin Samurai-den YAIBA 2", "Title II", "Title 3": o TVmaze guarda todas as temporadas na mesma série
+    .replace(/\s+([2-9]|II|III|IV|V|VI)\s*$/, "")
     .replace(/\s+[-–:]\s*$/, "")
     .replace(/\s{2,}/g, " ")
     .trim();
