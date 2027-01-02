@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import { MovieButtons } from "./Movies";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { AniMedia, AnimeEpisode, HomeMovie, Premiere, TmdbMovie } from "../data/types";
 import {
   aniTitle, animeClassics, animePosterFromShow, animeSchedule, animeSeason, animeUpcoming, isSequel, searchAnime, anticipatedHome, friendlyError, homeReleases, scoresForMovie, premieres, searchMovies, tmdbPoster,
@@ -135,13 +135,36 @@ export function AnimeAgenda() {
   return <SeriesAgenda kind="anime" />;
 }
 
+/** Poster da série (com o nome), o mesmo da página dela; só procura quando o cartão aparece no ecrã. */
+function AnimePoster({ m }: { m: AniMedia }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [p, setP] = useState<{ medium: string | null; large: string | null } | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let alive = true;
+    const io = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      animePosterFromShow(m).then((r) => { if (alive) setP(r); }).catch(() => {});
+    }, { rootMargin: "300px" });
+    io.observe(el);
+    return () => { alive = false; io.disconnect(); };
+  }, [m.id]);
+  return (
+    <div ref={ref} style={{ width: "100%" }}>
+      <Poster src={p?.medium ?? m.coverImage?.large ?? m.coverImage?.medium} large={p?.large ?? m.coverImage?.extraLarge} title={aniTitle(m)} width="100%" zoomable={false} />
+    </div>
+  );
+}
+
 function AnimeEpisodeRow({ e }: { e: AnimeEpisode }) {
   const t = ptDayTime(new Date(e.airingAt * 1000));
   const m = e.media;
   return (
     <Link className="row" to={`/anime/${m.id}`} data-anchor={`ae-${m.id}-${e.episode}`}>
       <span className="body">
-        <Poster src={m.coverImage?.large ?? m.coverImage?.medium} large={m.coverImage?.extraLarge} title={aniTitle(m)} width="100%" zoomable={false} />
+        <AnimePoster m={m} />
         <span className="time">{t.time}</span>
         <span className="title clamp2" style={{ fontSize: 15 }}>{aniTitle(m)}</span>
         <span className="small" style={{ color: e.episode === 1 ? "var(--new)" : "var(--muted)" }}>
@@ -223,7 +246,7 @@ export function AnimeDiscover() {
     return (
       <div className="row" key={m.id} data-anchor={`a-${m.id}`}>
         <Link className="body" to={`/anime/${m.id}`}>
-          <Poster src={m.coverImage?.large ?? m.coverImage?.medium} large={m.coverImage?.extraLarge} title={aniTitle(m)} width="100%" zoomable={false} />
+          <AnimePoster m={m} />
           <span className="title clamp2">{aniTitle(m)}</span>
           {n && t && <span className="small primary-text">{n.episode > 0 ? `Ep ${n.episode}${m.episodes ? ` de ${m.episodes}` : ""}` : "Próximo ep."} · {t.label} Japão</span>}
           {pt && <span className="small muted">Em Portugal: {pt.label}</span>}
